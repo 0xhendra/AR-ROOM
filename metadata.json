@@ -1,0 +1,6 @@
+{
+  "name": "RuangAR",
+  "description": "Cetak biru arsitektur, kode Swift 6 siap pakai, dan simulasi 3D interaktif untuk aplikasi perencana tata ruang AR iOS RuangAR.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
