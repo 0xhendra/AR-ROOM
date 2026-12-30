@@ -963,13 +963,13 @@ final class ARViewModel {
     id: 'gh-actions-ios',
     fileName: 'build-ios.yml',
     path: '.github/workflows/build-ios.yml',
-    framework: 'GitHub Actions · macOS-15',
+    framework: 'GitHub Actions · macOS-15-intel',
     summary:
-      'Workflow otomatis untuk menghasilkan proyek Xcode dengan XcodeGen dan mengompilasi RuangAR menjadi file .ipa (mode unsigned untuk Sideloadly/AltStore tanpa biaya, atau mode signed untuk TestFlight/Ad Hoc).',
+      'Workflow otomatis untuk menghasilkan proyek Xcode dengan XcodeGen dan mengompilasi RuangAR menjadi file .ipa. Menggunakan macos-15-intel secara default untuk menghindari antrean penuh/timeout 15 menit pada runner arm64.',
     highlights: [
-      'Berjalan otomatis di runner macos-15 dengan Xcode 16.2',
-      'Mode unsigned: tidak butuh Apple Developer berbayar',
-      'Mode signed: gunakan Secrets IOS_P12_BASE64 & IOS_PROVISION_PROFILE_BASE64',
+      'Default macos-15-intel (pool terpisah & 14 GB RAM) + opsi macos-latest / macos-15',
+      'Deteksi otomatis Xcode 16+ yang terpasang agar tidak gagal karena versi minor',
+      'Cross-compile ARCHS=arm64 untuk perangkat iPhone fisik',
     ],
     code: `name: Build RuangAR iOS (.ipa)
 
@@ -981,22 +981,30 @@ on:
         required: true
         default: 'unsigned'
         type: choice
-        options:
-          - unsigned
-          - signed
+        options: [unsigned, signed]
+      runner:
+        description: 'Pilih runner macOS (macos-15-intel menghindari antrean arm64)'
+        required: true
+        default: 'macos-15-intel'
+        type: choice
+        options: [macos-15-intel, macos-latest, macos-15]
   push:
     branches: [main]
     paths: ['ios/**', '.github/workflows/build-ios.yml']
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: \${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '16.2'
-      - run: brew install xcodegen
+      - name: Select latest available Xcode 16+
+        run: |
+          XCODE_16=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          SELECTED_XCODE="\${XCODE_16:-$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)}"
+          sudo xcode-select -s "$SELECTED_XCODE/Contents/Developer"
+          xcodebuild -version
+      - run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
       - working-directory: ios
         run: xcodegen generate
       - if: \${{ github.event_name == 'push' || inputs.build_mode == 'unsigned' }}
@@ -1005,7 +1013,7 @@ jobs:
           mkdir -p build
           xcodebuild -project RuangAR.xcodeproj -scheme RuangAR -configuration Release \\
             -sdk iphoneos -destination 'generic/platform=iOS' \\
-            -derivedDataPath build/DerivedData \\
+            -derivedDataPath build/DerivedData ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \\
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" clean build
           mkdir -p build/Payload
           cp -R build/DerivedData/Build/Products/Release-iphoneos/RuangAR.app build/Payload/
