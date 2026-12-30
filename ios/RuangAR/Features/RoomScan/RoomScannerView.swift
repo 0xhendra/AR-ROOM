@@ -1,9 +1,9 @@
 import SwiftUI
-import RoomPlan
+@preconcurrency import RoomPlan
 import simd
 
 struct RoomScannerView: View {
-    let onComplete: (RoomSpec) -> Void
+    let onComplete: @MainActor @Sendable (RoomSpec) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var manualWidth: Double = 4.8
@@ -54,7 +54,7 @@ struct RoomScannerView: View {
 }
 
 private struct RoomCaptureRepresentable: UIViewRepresentable {
-    let onRoomCaptured: (RoomSpec) -> Void
+    let onRoomCaptured: @MainActor @Sendable (RoomSpec) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onRoomCaptured: onRoomCaptured) }
 
@@ -67,11 +67,14 @@ private struct RoomCaptureRepresentable: UIViewRepresentable {
 
     func updateUIView(_ uiView: RoomCaptureView, context: Context) {}
 
-    final class Coordinator: NSObject, RoomCaptureSessionDelegate {
-        let onRoomCaptured: (RoomSpec) -> Void
-        init(onRoomCaptured: @escaping (RoomSpec) -> Void) { self.onRoomCaptured = onRoomCaptured }
+    final class Coordinator: NSObject, RoomCaptureSessionDelegate, @unchecked Sendable {
+        let onRoomCaptured: @MainActor @Sendable (RoomSpec) -> Void
+        init(onRoomCaptured: @escaping @MainActor @Sendable (RoomSpec) -> Void) {
+            self.onRoomCaptured = onRoomCaptured
+        }
 
         nonisolated func captureSession(_ session: RoomCaptureSession, didEndWith data: CapturedRoomData, error: Error?) {
+            let callback = self.onRoomCaptured
             Task {
                 guard let room = try? await RoomBuilder(options: [.beautifyObjects]).capturedRoom(from: data) else {
                     return
@@ -97,7 +100,7 @@ private struct RoomCaptureRepresentable: UIViewRepresentable {
                     heightM: maxH
                 )
                 await MainActor.run {
-                    onRoomCaptured(spec)
+                    callback(spec)
                 }
             }
         }

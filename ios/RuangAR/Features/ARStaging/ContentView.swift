@@ -220,7 +220,8 @@ struct ContentView: View {
 
     private func triggerCleanExport() {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.1)) { isCleanCaptureMode = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
             viewModel.onRequestSnapshot? { image in
                 if let image { UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil) }
                 withAnimation(reduceMotion ? nil : .easeIn(duration: 0.16)) { isCleanCaptureMode = false }

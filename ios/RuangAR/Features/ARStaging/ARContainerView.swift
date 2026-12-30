@@ -1,6 +1,6 @@
 import SwiftUI
-import UIKit
-import ARKit
+@preconcurrency import UIKit
+@preconcurrency import ARKit
 import RealityKit
 
 struct ARContainerView: UIViewRepresentable {
@@ -107,15 +107,25 @@ struct ARContainerView: UIViewRepresentable {
             }
 
             viewModel.onRequestSnapshot = { [weak self] completion in
-                self?.arView?.snapshot(saveToHDR: false) { image in
-                    completion(image)
+                guard let self, let arView = self.arView else {
+                    completion(nil)
+                    return
+                }
+                arView.snapshot(saveToHDR: false) { image in
+                    Task { @MainActor in
+                        completion(image)
+                    }
                 }
             }
 
             viewModel.onRequestSaveWorldMap = { [weak self] completion in
-                self?.arView?.session.getCurrentWorldMap { map, error in
-                    if let error { completion(.failure(error)) }
-                    else if let map { completion(.success(map)) }
+                guard let self, let arView = self.arView else { return }
+                arView.session.getCurrentWorldMap { map, error in
+                    if let error {
+                        completion(.failure(error))
+                    } else if let map {
+                        completion(.success(map))
+                    }
                 }
             }
         }
@@ -161,8 +171,9 @@ struct ARContainerView: UIViewRepresentable {
                 return
             }
 
-            Task { @MainActor in
-                await placeObject(pending, at: result.worldTransform, in: arView)
+            Task { @MainActor [weak self] in
+                guard let self, let arView = self.arView else { return }
+                await self.placeObject(pending, at: result.worldTransform, in: arView)
             }
         }
 
@@ -270,7 +281,7 @@ struct ARContainerView: UIViewRepresentable {
             if let cached = templateCache[name] {
                 return cached.clone(recursive: true)
             }
-            let loaded = try await ModelEntity(named: name)
+            let loaded = try await ModelEntity(named: name, in: .main)
             loaded.scale = .one
             templateCache[name] = loaded
             return loaded.clone(recursive: true)
@@ -361,11 +372,12 @@ struct ARContainerView: UIViewRepresentable {
         nonisolated func session(_ session: ARSession, didUpdate frame: ARFrame) {
             let ambient = frame.lightEstimate?.ambientIntensity ?? 1000
             let tracking = frame.camera.trackingState
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
                 let isLow = ambient < 250
-                viewModel.showLowLightWarning = isLow
-                viewModel.updateTrackingState(tracking)
-                if let e = lowLightFillAnchor.children.first,
+                self.viewModel.showLowLightWarning = isLow
+                self.viewModel.updateTrackingState(tracking)
+                if let e = self.lowLightFillAnchor.children.first,
                    var light = e.components[PointLightComponent.self] {
                     light.intensity = isLow ? 650 : 0
                     e.components.set(light)

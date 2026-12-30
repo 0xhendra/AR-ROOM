@@ -1,8 +1,8 @@
 import SwiftUI
 import Observation
 import SwiftData
-import ARKit
-import UIKit
+@preconcurrency import ARKit
+@preconcurrency import UIKit
 
 struct SmartRulerReadout: Sendable {
     let distanceMeters: Float
@@ -47,8 +47,8 @@ final class ARViewModel {
     var canRedo: Bool { !redoStack.isEmpty }
 
     var onApplyTransformCommand: ((UUID, SIMD3<Float>, Float, Float) -> Void)?
-    var onRequestSnapshot: ((@escaping (UIImage?) -> Void) -> Void)?
-    var onRequestSaveWorldMap: ((@escaping (Result<ARWorldMap, Error>) -> Void) -> Void)?
+    var onRequestSnapshot: ((@escaping @MainActor @Sendable (UIImage?) -> Void) -> Void)?
+    var onRequestSaveWorldMap: ((@escaping @Sendable (Result<ARWorldMap, Error>) -> Void) -> Void)?
 
     var currentSwatches: [MaterialSwatch] {
         MaterialSwatch.presets(for: selectedMaterial)
